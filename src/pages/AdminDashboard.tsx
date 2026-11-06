@@ -226,7 +226,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 async function exportToPdf(c: Candidate) {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
   const pageW = 210;
   const margin = 18;
   const colW = (pageW - margin * 2) / 2;
@@ -243,16 +243,20 @@ async function exportToPdf(c: Candidate) {
     return [parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16)];
   }
 
-  // Fetch logo and convert to base64 data URL
+  // Fetch logo and shrink it — the source PNG is ~2.3 MB, but it's printed at
+  // 24 mm square, so 300 px is plenty (≈300 dpi) and only a few KB.
   let logoDataUrl: string | null = null;
   try {
     const res = await fetch('/images/ns-logo.png');
     const blob = await res.blob();
-    logoDataUrl = await new Promise<string>(resolve => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.readAsDataURL(blob);
-    });
+    const img = await loadImage(blob);
+    const size = 300;
+    const canvas = document.createElement('canvas');
+    const s = Math.min(size / img.naturalWidth, size / img.naturalHeight, 1);
+    canvas.width = Math.round(img.naturalWidth * s);
+    canvas.height = Math.round(img.naturalHeight * s);
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    logoDataUrl = canvas.toDataURL('image/png');
   } catch { /* logo unavailable — skip it */ }
 
   function checkPage(needed = 10) {
@@ -273,7 +277,7 @@ async function exportToPdf(c: Candidate) {
 
     // Logo (square, top-left of banner)
     if (logoDataUrl) {
-      doc.addImage(logoDataUrl, 'PNG', margin, 2, 24, 24);
+      doc.addImage(logoDataUrl, 'PNG', margin, 2, 24, 24, 'ns-logo', 'FAST');
     }
 
     // Title text to the right of the logo
@@ -619,6 +623,73 @@ async function exportToPdf(c: Candidate) {
   URL.revokeObjectURL(blobUrl);
 }
 
+function loadImage(blob: Blob): Promise<HTMLImageElement> {
+  const blobUrl = URL.createObjectURL(blob);
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Browser could not decode image'));
+    el.src = blobUrl;
+  }).finally(() => URL.revokeObjectURL(blobUrl));
+}
+
+// Decode any browser-readable image, scale it so its long edge is at most
+// `maxDim` px, and re-encode as JPEG. Transparent areas are filled white
+// (JPEG has no alpha, and documents are printed on white anyway).
+async function compressImage(bytes: ArrayBuffer, contentType: string, maxDim: number, quality: number): Promise<ArrayBuffer> {
+  const img = await loadImage(new Blob([bytes], { type: contentType || 'image/jpeg' }));
+  const scale = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight, 1);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(b => (b ? resolve(b) : reject(new Error('JPEG encode failed'))), 'image/jpeg', quality),
+  );
+  return blob.arrayBuffer();
+}
+
+// Render every page of a PDF to a JPEG (long edge ≤ maxDim px). Returns each
+// page's JPEG bytes plus its original size in PDF points, so the replacement
+// page keeps the same dimensions. pdf.js is loaded on demand so it only
+// downloads when an admin actually exports.
+async function rasterizePdf(bytes: ArrayBuffer, maxDim: number, quality: number) {
+  const pdfjs = await import('pdfjs-dist');
+  const { default: workerUrl } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+
+  // pdf.js takes ownership of (detaches) the buffer it's given — pass a copy.
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise;
+  const out: { jpeg: ArrayBuffer; width: number; height: number }[] = [];
+  try {
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      const base = page.getViewport({ scale: 1 });
+      const scale = Math.min(maxDim / Math.max(base.width, base.height), 3);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+      const blob = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob(b => (b ? resolve(b) : reject(new Error('JPEG encode failed'))), 'image/jpeg', quality),
+      );
+      out.push({ jpeg: await blob.arrayBuffer(), width: base.width, height: base.height });
+      page.cleanup();
+    }
+  } finally {
+    await pdf.destroy();
+  }
+  return out;
+}
+
 async function appendDocumentPages(
   finalPdf: PDFDocument,
   labelFont: PDFFont,
@@ -677,12 +748,34 @@ async function appendDocumentPages(
     if (isPdf) {
       try {
         const srcPdf = await PDFDocument.load(bytes, { ignoreEncryption: true });
-        const copiedPages = await finalPdf.copyPages(srcPdf, srcPdf.getPageIndices());
-        copiedPages.forEach((p, i) => {
-          finalPdf.addPage(p);
-          if (i === 0) drawLabelBanner(p, label);
-        });
-        embedded = true;
+        // Heavy PDFs (> ~400 KB per page) are almost always scans/photos
+        // saved as PDF. Re-render those pages as compressed JPEGs. Light PDFs
+        // (real text documents) are copied as-is so their text stays sharp
+        // and selectable.
+        const perPage = bytes.byteLength / Math.max(1, srcPdf.getPageCount());
+        if (perPage > 400 * 1024) {
+          try {
+            const pages = await rasterizePdf(bytes, 1600, 0.72);
+            for (let i = 0; i < pages.length; i++) {
+              const { jpeg, width, height } = pages[i];
+              const img = await finalPdf.embedJpg(jpeg);
+              const page = finalPdf.addPage([width, height]);
+              page.drawImage(img, { x: 0, y: 0, width, height });
+              if (i === 0) drawLabelBanner(page, label);
+            }
+            embedded = true;
+          } catch (err) {
+            console.warn(`Could not compress PDF "${label}", embedding original:`, err);
+          }
+        }
+        if (!embedded) {
+          const copiedPages = await finalPdf.copyPages(srcPdf, srcPdf.getPageIndices());
+          copiedPages.forEach((p, i) => {
+            finalPdf.addPage(p);
+            if (i === 0) drawLabelBanner(p, label);
+          });
+          embedded = true;
+        }
       } catch {
         // PDF parse failed — bytes are probably an image with a wrong/missing
         // content-type header. Fall through and try image embedding below.
@@ -690,39 +783,18 @@ async function appendDocumentPages(
     }
 
     if (!embedded) {
-      // Try direct JPEG embed, then PNG, then canvas-convert (handles HEIC /
-      // WebP / any other format the browser can decode natively).
+      // Phone photos are often 4000×3000 px / 3–5 MB (and PNGs far more), but
+      // they print inside an A4 page — so always downscale and re-encode as
+      // JPEG. 1600 px on the long edge ≈ 190 dpi on A4: still sharp for IDs
+      // and passports, but typically 200–400 KB instead of several MB.
       let image;
-
-      try { image = await finalPdf.embedJpg(bytes); } catch { /* not JPEG */ }
-
-      if (!image) {
-        try { image = await finalPdf.embedPng(bytes); } catch { /* not PNG */ }
-      }
-
-      if (!image) {
-        // Canvas path: let the browser decode the file (covers HEIC on
-        // iOS/macOS, WebP, etc.) then re-encode to JPEG for pdf-lib.
-        const blob = new Blob([bytes], { type: contentType || 'image/jpeg' });
-        const blobUrl = URL.createObjectURL(blob);
-        try {
-          const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-            const el = new Image();
-            el.onload = () => resolve(el);
-            el.onerror = () => reject(new Error('Browser could not decode image'));
-            el.src = blobUrl;
-          });
-          const canvas = document.createElement('canvas');
-          canvas.width = img.naturalWidth;
-          canvas.height = img.naturalHeight;
-          canvas.getContext('2d')!.drawImage(img, 0, 0);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-          const b64 = dataUrl.split(',')[1];
-          const jpegBuf = Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
-          image = await finalPdf.embedJpg(jpegBuf);
-        } finally {
-          URL.revokeObjectURL(blobUrl);
-        }
+      try {
+        const jpegBuf = await compressImage(bytes, contentType, 1600, 0.72);
+        image = await finalPdf.embedJpg(jpegBuf);
+      } catch {
+        // Browser couldn't decode it — fall back to embedding the raw bytes.
+        try { image = await finalPdf.embedJpg(bytes); } catch { /* not JPEG */ }
+        if (!image) image = await finalPdf.embedPng(bytes);
       }
 
       const page = finalPdf.addPage(A4);
