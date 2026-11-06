@@ -280,6 +280,33 @@
 
 .reg-success a { color: #2e7d32; font-weight: 600; }
 
+.reg-success .whatsapp-prompt {
+  margin-top: 28px;
+  margin-bottom: 12px;
+  font-weight: 600;
+  color: #1a2a1a;
+}
+
+.reg-success a.btn-whatsapp {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: #25d366;
+  color: #fff;
+  padding: 13px 26px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(37, 211, 102, 0.35);
+  transition: background 0.2s, transform 0.2s;
+}
+
+.reg-success a.btn-whatsapp:hover {
+  background: #1ebe5b;
+  transform: translateY(-1px);
+}
+
 .reg-error {
   background: #ffeaea;
   border: 1px solid #f5c6c6;
