@@ -1003,8 +1003,227 @@ function BlockPanel({ c, matchedBlocked, onUpdate }: { c: Candidate; matchedBloc
   );
 }
 
+type EditableKey = keyof Omit<Candidate,
+  'id' | 'created_at' | 'is_complete' | 'admin_note' | 'other_qualifications' |
+  'is_blocked' | 'blocked_reason' | 'blocked_at' |
+  'doc_photo' | 'doc_passport' | 'doc_id' | 'doc_drivers_licence' | 'doc_h2a_visas' | 'doc_criminal_record'>;
+
+interface EditFieldDef {
+  key: EditableKey;
+  label: string;
+  type?: 'text' | 'email' | 'date' | 'textarea' | 'select';
+  options?: { value: string; label: string }[];
+  full?: boolean;
+}
+
+const YES_NO = [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }];
+
+const EDIT_SECTIONS: { title: string; fields: EditFieldDef[] }[] = [
+  {
+    title: 'Personal Information',
+    fields: [
+      { key: 'first_name', label: 'First Name *' },
+      { key: 'last_name', label: 'Last Name *' },
+      { key: 'email', label: 'Email', type: 'email' },
+      { key: 'contact_number', label: 'Contact Number *' },
+      { key: 'id_number', label: 'ID Number' },
+      { key: 'age', label: 'Age' },
+      { key: 'date_of_birth', label: 'Date of Birth', type: 'date' },
+      { key: 'driver_license_code', label: "Driver's Licence Code" },
+      { key: 'social_security_number', label: 'Social Security Number' },
+      { key: 'physical_address', label: 'Physical Address', type: 'textarea', full: true },
+    ],
+  },
+  {
+    title: 'Lifestyle & Health',
+    fields: [
+      { key: 'smoking', label: 'Smoking', type: 'select', options: [...YES_NO, { value: 'vape', label: 'Vape' }] },
+      { key: 'alcohol', label: 'Alcohol', type: 'select', options: YES_NO },
+      { key: 'english_proficient', label: 'English Proficient', type: 'select', options: YES_NO },
+      { key: 'health_issues', label: 'Health Issues', type: 'textarea', full: true },
+      { key: 'criminal_record', label: 'Criminal Record', type: 'textarea', full: true },
+    ],
+  },
+  {
+    title: 'Family Information',
+    fields: [
+      {
+        key: 'marital_status', label: 'Marital Status', type: 'select',
+        options: ['Single', 'Married', 'Divorced', 'Widowed'].map(s => ({ value: s.toLowerCase(), label: s })),
+      },
+      { key: 'usa_relatives', label: 'USA Relatives', type: 'select', options: YES_NO },
+      { key: 'spouse_name', label: 'Spouse Name' },
+      { key: 'spouse_contact', label: 'Spouse Contact' },
+      { key: 'spouse_email', label: 'Spouse Email', type: 'email' },
+      { key: 'spouse_dob', label: 'Spouse DOB', type: 'date' },
+      { key: 'date_of_marriage', label: 'Date of Marriage', type: 'date' },
+    ],
+  },
+  {
+    title: 'Next of Kin',
+    fields: [
+      { key: 'nok_name', label: 'Full Name' },
+      { key: 'nok_relationship', label: 'Relationship' },
+      { key: 'nok_contact', label: 'Contact Number' },
+      { key: 'nok_email', label: 'Email', type: 'email' },
+      { key: 'nok_address', label: 'Physical Address', type: 'textarea', full: true },
+    ],
+  },
+  {
+    title: 'Passport & Visa',
+    fields: [
+      { key: 'passport_number', label: 'Passport Number' },
+      { key: 'passport_issued', label: 'Passport Issued', type: 'date' },
+      { key: 'passport_expiry', label: 'Passport Expiry', type: 'date' },
+      {
+        key: 'visa_outcome', label: 'Visa Outcome', type: 'select',
+        options: [{ value: 'approved', label: 'Approved' }, { value: 'denied', label: 'Denied' }, { value: 'na', label: 'N/A' }],
+      },
+      { key: 'previous_visa_application', label: 'Previous Visa Application', type: 'textarea', full: true },
+    ],
+  },
+  {
+    title: 'Education & Employment',
+    fields: [
+      { key: 'highest_education', label: 'Highest School Education' },
+      { key: 'tertiary_education', label: 'Tertiary Education' },
+      { key: 'current_employer', label: 'Current Employer' },
+      { key: 'current_start_date', label: 'Current Start Date', type: 'date' },
+      { key: 'current_contact_person', label: 'Current Contact Person' },
+      { key: 'current_job_duties', label: 'Current Job Duties', type: 'textarea', full: true },
+      { key: 'previous_employer', label: 'Previous Employer' },
+      { key: 'previous_contact_person', label: 'Previous Contact Person' },
+      { key: 'previous_start_date', label: 'Previous Start Date', type: 'date' },
+      { key: 'previous_end_date', label: 'Previous End Date', type: 'date' },
+      { key: 'previous_job_duties', label: 'Previous Job Duties', type: 'textarea', full: true },
+    ],
+  },
+  {
+    title: 'Equipment & Machinery Experience',
+    fields: [
+      { key: 'tractors', label: 'Tractors', type: 'textarea' },
+      { key: 'combines', label: 'Combines / Harvesters', type: 'textarea' },
+      { key: 'tillage_cultivation', label: 'Tillage / Cultivation', type: 'textarea' },
+      { key: 'silage_haymaking', label: 'Silage / Haymaking', type: 'textarea' },
+      { key: 'sprayers', label: 'Sprayers', type: 'textarea' },
+      { key: 'other_farm_equipment', label: 'Other Farm Equipment', type: 'textarea' },
+      { key: 'earthmoving', label: 'Earthmoving Equipment', type: 'textarea' },
+      { key: 'trucks', label: 'Trucks', type: 'textarea' },
+    ],
+  },
+  {
+    title: 'Additional Skills',
+    fields: [
+      { key: 'other_skills', label: 'Other Skills', type: 'textarea' },
+      { key: 'mechanical_skills', label: 'Mechanical Skills', type: 'textarea' },
+      { key: 'livestock_farming', label: 'Livestock Farming', type: 'textarea' },
+      { key: 'crop_farming', label: 'Crop Farming', type: 'textarea' },
+      { key: 'irrigation_farming', label: 'Irrigation Farming', type: 'textarea' },
+    ],
+  },
+];
+
+function toDraft(c: Candidate): Record<EditableKey, string> {
+  const draft = {} as Record<EditableKey, string>;
+  for (const s of EDIT_SECTIONS) {
+    for (const f of s.fields) {
+      const raw = c[f.key] ?? '';
+      draft[f.key] = f.type === 'date' ? String(raw).slice(0, 10) : String(raw);
+    }
+  }
+  return draft;
+}
+
+function CandidateEditForm({ c, onCancel, onSaved }: { c: Candidate; onCancel: () => void; onSaved: (updated: Candidate) => void }) {
+  const [draft, setDraft] = useState<Record<EditableKey, string>>(() => toDraft(c));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const original = toDraft(c);
+  const changedKeys = (Object.keys(draft) as EditableKey[]).filter(k => draft[k] !== original[k]);
+
+  async function handleSave() {
+    setError('');
+    if (!draft.first_name.trim() || !draft.last_name.trim()) { setError('First and last name are required.'); return; }
+    if (!draft.contact_number.trim()) { setError('Contact number is required.'); return; }
+    if (changedKeys.length === 0) { onCancel(); return; }
+
+    const values: Record<string, string> = {};
+    changedKeys.forEach(k => { values[k] = draft[k]; });
+
+    setSaving(true);
+    try {
+      const token = sessionStorage.getItem('admin_token') ?? '';
+      const res = await fetch('/.netlify/functions/admin-update-candidate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ candidateId: c.id, values }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) { setError('Failed to save: ' + (body?.error ?? res.statusText)); return; }
+      onSaved({ ...c, ...body });
+    } catch (err) {
+      setError('Failed to save: ' + (err instanceof Error ? err.message : 'Unknown error'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="edit-form">
+      <div className="edit-banner">
+        <strong>Editing application.</strong> Fill in or correct any field, then click <em>Save changes</em>.
+        Changing the email here updates the application record only — not the email the candidate signs in with.
+      </div>
+
+      {EDIT_SECTIONS.map(section => (
+        <div className="detail-section" key={section.title}>
+          <h3 className="detail-section-title">{section.title}</h3>
+          <div className="edit-grid">
+            {section.fields.map(f => {
+              const value = draft[f.key];
+              const changed = value !== original[f.key];
+              const onChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+                setDraft(prev => ({ ...prev, [f.key]: e.target.value }));
+              return (
+                <label key={f.key} className={`edit-field${f.full ? ' edit-field-full' : ''}${changed ? ' edit-field-changed' : ''}`}>
+                  <span className="detail-label">{f.label}</span>
+                  {f.type === 'textarea' ? (
+                    <textarea rows={f.full ? 3 : 2} value={value} onChange={onChange} disabled={saving} />
+                  ) : f.type === 'select' ? (
+                    <select value={value} onChange={onChange} disabled={saving}>
+                      <option value="">— Not specified —</option>
+                      {f.options!.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      {value && !f.options!.some(o => o.value === value) && <option value={value}>{value}</option>}
+                    </select>
+                  ) : (
+                    <input type={f.type ?? 'text'} value={value} onChange={onChange} disabled={saving} />
+                  )}
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      <div className="edit-actions">
+        {error && <div className="admin-upload-error">{error}</div>}
+        <span className="edit-changed-count">
+          {changedKeys.length === 0 ? 'No changes yet' : `${changedKeys.length} field${changedKeys.length === 1 ? '' : 's'} changed`}
+        </span>
+        <button className="edit-cancel-btn" onClick={onCancel} disabled={saving}>Cancel</button>
+        <button className="edit-save-btn" onClick={handleSave} disabled={saving || changedKeys.length === 0}>
+          {saving ? 'Saving…' : 'Save changes'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function CandidateDetail({ c, matchedBlocked, onBack, onUpdate }: { c: Candidate; matchedBlocked?: Candidate; onBack: () => void; onUpdate: (updated: Candidate) => void }) {
   const h2aUrls = c.doc_h2a_visas ? c.doc_h2a_visas.split(',') : [];
+  const [editing, setEditing] = useState(false);
+  const [savedMsg, setSavedMsg] = useState('');
   const [exporting, setExporting] = useState(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState('');
@@ -1051,21 +1270,45 @@ function CandidateDetail({ c, matchedBlocked, onBack, onUpdate }: { c: Candidate
     <div className="candidate-detail">
       <div className="detail-top-bar">
         <button className="back-btn" onClick={onBack}>← Back to list</button>
-        <button className="export-pdf-btn" onClick={handleExport} disabled={exporting}>
-          {exporting ? 'Generating…' : 'Export to PDF ↓'}
-        </button>
+        <div className="detail-top-actions">
+          {!editing && (
+            <button className="edit-btn" onClick={() => { setEditing(true); setSavedMsg(''); }}>
+              ✎ Edit application
+            </button>
+          )}
+          <button className="export-pdf-btn" onClick={handleExport} disabled={exporting || editing}>
+            {exporting ? 'Generating…' : 'Export to PDF ↓'}
+          </button>
+        </div>
       </div>
 
       <div className="detail-header">
         <div className="detail-avatar">{(c.first_name?.[0] ?? '?').toUpperCase()}</div>
         <div>
-          <h2 className="detail-name">{c.first_name} {c.last_name}</h2>
+          <h2 className="detail-name">
+            {c.first_name} {c.last_name}
+            {!c.is_complete && <span className="incomplete-badge" style={{ marginLeft: 10 }}>Incomplete</span>}
+          </h2>
           <p className="detail-meta">{c.email} · Registered {new Date(c.created_at).toLocaleDateString('en-ZA')}</p>
         </div>
       </div>
 
       <BlockPanel c={c} matchedBlocked={matchedBlocked} onUpdate={onUpdate} />
 
+      {savedMsg && <div className="edit-saved-msg">{savedMsg}</div>}
+
+      {editing ? (
+        <CandidateEditForm
+          c={c}
+          onCancel={() => setEditing(false)}
+          onSaved={updated => {
+            onUpdate(updated);
+            setEditing(false);
+            setSavedMsg('✓ Application updated successfully.');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : (<>
       <Section title="Personal Information">
         <Field label="First Name" value={c.first_name} />
         <Field label="Last Name" value={c.last_name} />
@@ -1145,6 +1388,7 @@ function CandidateDetail({ c, matchedBlocked, onBack, onUpdate }: { c: Candidate
         <Field label="Crop Farming" value={c.crop_farming} />
         <Field label="Irrigation Farming" value={c.irrigation_farming} />
       </Section>
+      </>)}
 
       <Section title="Uploaded Documents">
         <DocLink label="Head & Shoulder Photo" url={c.doc_photo} />

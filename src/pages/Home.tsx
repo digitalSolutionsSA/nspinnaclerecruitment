@@ -1,5 +1,45 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { faqCategories } from './faqData';
 import './Home.css';
+
+const HOME_FAQ_QUESTIONS = [
+  "What is NS Pinnacle Recruitment's fee?",
+  'How does the process work from start to finish?',
+  'What do I need before I start my application?',
+  "What if I don't have all my information or documents ready yet?",
+];
+const homeFaqs = faqCategories
+  .flatMap(c => c.items)
+  .filter(i => HOME_FAQ_QUESTIONS.includes(i.q));
+
+function HomeFAQ() {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <section className="home-faq section">
+      <div className="container home-faq-inner">
+        <span className="section-label">FAQ</span>
+        <h2 className="section-title">Frequently Asked Questions</h2>
+        <div className="home-faq-list">
+          {homeFaqs.map((item, i) => (
+            <div key={item.q} className={`home-faq-item ${open === i ? 'open' : ''}`}>
+              <button className="home-faq-q" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
+                <span>{item.q}</span>
+                <span className="home-faq-chevron">{open === i ? '−' : '+'}</span>
+              </button>
+              {open === i && (
+                <div className="home-faq-a">
+                  {item.a.split('\n').map((line, j) => (line ? <p key={j}>{line}</p> : null))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <Link to="/faq" className="btn-primary home-faq-more">View all FAQs →</Link>
+      </div>
+    </section>
+  );
+}
 
 export default function Home() {
   return (
@@ -198,6 +238,9 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* FAQ preview */}
+      <HomeFAQ />
 
       {/* CTA Banner */}
       <section className="cta-banner">

@@ -715,3 +715,114 @@
 @media (max-width: 768px) {
   .block-panel-blocked { flex-direction: column; }
 }
+
+/* ── Admin edit application ───────────────────────── */
+.detail-top-actions { display: flex; gap: 10px; align-items: center; }
+
+.edit-btn {
+  background: #fff;
+  color: #1b5e20;
+  border: 1.5px solid #1b5e20;
+  border-radius: 6px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .2s, color .2s;
+}
+.edit-btn:hover { background: #1b5e20; color: #fff; }
+
+.edit-banner {
+  background: #fff8e1;
+  border: 1px solid #f0d27a;
+  color: #6b5200;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 13px;
+  line-height: 1.55;
+  margin-bottom: 20px;
+}
+
+.edit-saved-msg {
+  background: #e8f5e9;
+  border: 1px solid #a5d6a7;
+  color: #1b5e20;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 20px;
+}
+
+.edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+}
+.edit-field { display: flex; flex-direction: column; gap: 5px; }
+.edit-field-full { grid-column: 1 / -1; }
+
+.edit-field input,
+.edit-field select,
+.edit-field textarea {
+  width: 100%;
+  border: 1px solid #d0d7d0;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #222;
+  background: #fff;
+  box-sizing: border-box;
+  transition: border-color .15s, box-shadow .15s;
+}
+.edit-field textarea { resize: vertical; }
+.edit-field input:focus,
+.edit-field select:focus,
+.edit-field textarea:focus {
+  outline: none;
+  border-color: #2e7d32;
+  box-shadow: 0 0 0 3px rgba(46,125,50,.15);
+}
+.edit-field-changed input,
+.edit-field-changed select,
+.edit-field-changed textarea { border-color: #c8a84b; background: #fffdf4; }
+
+.edit-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  background: #fff;
+  border-top: 1px solid #e3e8e3;
+  box-shadow: 0 -4px 14px rgba(0,0,0,.06);
+  border-radius: 10px 10px 0 0;
+  padding: 14px 20px;
+  margin: 0 0 20px;
+}
+.edit-actions .admin-upload-error { flex-basis: 100%; margin: 0; }
+.edit-changed-count { margin-right: auto; font-size: 13px; color: #777; }
+
+.edit-cancel-btn,
+.edit-save-btn {
+  border-radius: 6px;
+  padding: 9px 20px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.edit-cancel-btn { background: #fff; border: 1px solid #ccc; color: #444; }
+.edit-cancel-btn:hover:not(:disabled) { background: #f4f4f4; }
+.edit-save-btn { background: #1b5e20; border: none; color: #fff; }
+.edit-save-btn:hover:not(:disabled) { background: #2e7d32; }
+.edit-save-btn:disabled,
+.edit-cancel-btn:disabled { opacity: .55; cursor: not-allowed; }
+
+@media (max-width: 700px) {
+  .edit-grid { grid-template-columns: 1fr; }
+  .detail-top-actions { flex-wrap: wrap; justify-content: flex-end; }
+}
